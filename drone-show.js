@@ -5,7 +5,6 @@
   const canvas = document.getElementById('scene');
   const ctx = canvas.getContext('2d');
   const controlsEl = document.getElementById('controls');
-  const btnName = document.getElementById('btn-name');
   const btnReplay = document.getElementById('btn-replay');
   const btnSave = document.getElementById('btn-save');
   const btnSound = document.getElementById('btn-sound');
@@ -77,16 +76,12 @@
   };
 
   // --- Application state ---
-  const STORAGE_MESSAGE = 'droneShowMessage';
   const STORAGE_SOUND = 'droneShowSound';
   const DEFAULT_MESSAGE = 'HAPPY BIRTHDAY ANSHI';
   const LOOP_SECONDS = 27;
   const FIREWORK_PALETTES = [[0, 30], [45, 55], [120, 160], [190, 210], [280, 320], [330, 350]];
 
-  const urlParams = new URLSearchParams(window.location.search);
-  let currentMessage = urlParams.has('name')
-    ? (urlParams.get('name') || DEFAULT_MESSAGE)
-    : (localStorage.getItem(STORAGE_MESSAGE) || DEFAULT_MESSAGE);
+  const currentMessage = DEFAULT_MESSAGE;
 
   let W = 0;
   let H = 0;
@@ -212,81 +207,6 @@
     hg.connect(out);
     src.start(now, Math.random() * 1.5);
     src.stop(now + dur + 0.02);
-  }
-
-  function playBurstSound(x, y, isWillow) {
-    if (!ensureAudioReady()) return;
-    const dist = Math.hypot((x - W * 0.5) / Math.max(1, W), (y - H * 0.35) / Math.max(1, H));
-    const delay = clamp(0.04 + dist * 0.18, 0.04, 0.22);
-    const vol = clamp(1.0 - dist * 0.45, 0.4, 1.0);
-    const t0 = audioCtx.currentTime + delay;
-    const out = makePanner(x);
-
-    const thump = audioCtx.createOscillator();
-    const thumpG = audioCtx.createGain();
-    thump.type = 'sine';
-    thump.frequency.setValueAtTime(95, t0);
-    thump.frequency.exponentialRampToValueAtTime(38, t0 + 0.45);
-    thumpG.gain.setValueAtTime(0.0001, t0);
-    thumpG.gain.linearRampToValueAtTime(0.45 * vol, t0 + 0.015);
-    thumpG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
-    thump.connect(thumpG);
-    thumpG.connect(out);
-    thump.start(t0);
-    thump.stop(t0 + 0.48);
-
-    const rumbleDur = 1.2 + Math.random() * 0.8;
-    const rumbleSrc = audioCtx.createBufferSource();
-    rumbleSrc.buffer = noiseBuffer;
-    const lp = audioCtx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1200, t0);
-    lp.frequency.exponentialRampToValueAtTime(160, t0 + rumbleDur);
-    const rumbleG = audioCtx.createGain();
-    rumbleG.gain.setValueAtTime(0.0001, t0);
-    rumbleG.gain.linearRampToValueAtTime(0.32 * vol, t0 + 0.02);
-    rumbleG.gain.exponentialRampToValueAtTime(0.0001, t0 + rumbleDur);
-    rumbleSrc.connect(lp);
-    lp.connect(rumbleG);
-    rumbleG.connect(out);
-    rumbleSrc.start(t0, Math.random() * 0.5);
-    rumbleSrc.stop(t0 + rumbleDur + 0.02);
-
-    const crackSrc = audioCtx.createBufferSource();
-    crackSrc.buffer = noiseBuffer;
-    const hp = audioCtx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(1800, t0);
-    const crackG = audioCtx.createGain();
-    crackG.gain.setValueAtTime(0.35 * vol, t0);
-    crackG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
-    crackSrc.connect(hp);
-    hp.connect(crackG);
-    crackG.connect(out);
-    crackSrc.start(t0, Math.random());
-    crackSrc.stop(t0 + 0.14);
-
-    if (isWillow || Math.random() < 0.35) {
-      const popCount = 26 + Math.floor(Math.random() * 31);
-      const startOffset = isWillow ? 1.4 : 0.8;
-      for (let i = 0; i < popCount; i++) {
-        const pt = t0 + startOffset + Math.random() * 1.1;
-        const popDur = 0.012 + Math.random() * 0.02;
-        const pSrc = audioCtx.createBufferSource();
-        pSrc.buffer = noiseBuffer;
-        const pHp = audioCtx.createBiquadFilter();
-        pHp.type = 'highpass';
-        pHp.frequency.setValueAtTime(2600 + Math.random() * 2200, pt);
-        const pG = audioCtx.createGain();
-        pG.gain.setValueAtTime(0.14 * vol * (0.5 + 0.5 * Math.random()), pt);
-        pG.gain.exponentialRampToValueAtTime(0.0001, pt + popDur);
-        pSrc.connect(pHp);
-        pHp.connect(pG);
-        pG.connect(out);
-        pSrc.start(pt, Math.random() * 1.5);
-        pSrc.stop(pt + popDur + 0.01);
-      }
-    }
   }
 
   function toggleSound() {
@@ -657,10 +577,6 @@
       age: 0,
       colorStr,
     });
-
-    if (!silent) {
-      playBurstSound(x, y, isWillow);
-    }
   }
 
   function launchRocket() {
@@ -960,14 +876,6 @@
   }
 
   // --- UI handlers ---
-  function promptForMessage() {
-    const val = window.prompt('Text to write in drones:', currentMessage || DEFAULT_MESSAGE);
-    if (val === null) return;
-    currentMessage = val.trim() || DEFAULT_MESSAGE;
-    localStorage.setItem(STORAGE_MESSAGE, currentMessage);
-    buildShow();
-  }
-
   function resetHideUiTimer() {
     controlsEl.classList.remove('faded');
     if (hideUiTimer) clearTimeout(hideUiTimer);
@@ -1002,7 +910,6 @@
     showT = 4.8;
   });
 
-  btnName.addEventListener('click', promptForMessage);
   btnReplay.addEventListener('click', () => {
     showT = 0;
   });
@@ -1014,8 +921,7 @@
       ensureAudioReady();
     }
     const key = e.key.toLowerCase();
-    if (key === 'n') promptForMessage();
-    else if (key === 'r') showT = 0;
+    if (key === 'r') showT = 0;
     else if (key === 's') { e.preventDefault(); saveSnapshot(); }
     else if (key === 'm') toggleSound();
   });
